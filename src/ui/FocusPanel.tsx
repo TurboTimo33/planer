@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isoWeekday } from '../core/dates';
-import { backlogCheckDue, weeklyReviewSuggested } from '../core/goals';
+import { backlogCheckDue, firstItemDate, weeklyReviewSuggested } from '../core/goals';
 import { BacklogCheckSheet } from './Backlog';
 import { useNav } from './nav';
 import { addDays, fmtRelative } from '../core/dates';
@@ -48,7 +48,7 @@ export function DashboardActions() {
   const closed = s.closedDay === today;
   const backlogDue = backlogCheckDue(data.items, s.lastBacklogReviewAt ?? s.lastSomedayReviewAt, today);
   const backlogCount = data.items.filter((i) => i.list === 'someday' && i.status === 'open').length;
-  const review = weeklyReviewSuggested(s.lastWeeklyReviewAt, today, isoWeekday(today));
+  const review = weeklyReviewSuggested(s.lastWeeklyReviewAt, today, isoWeekday(today), firstItemDate(data.items));
   return (
     <div className="stack">
       {closed ? (

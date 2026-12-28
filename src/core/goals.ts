@@ -105,9 +105,12 @@ export function laterDate(today: ISODate, months: 1 | 3 | 6): ISODate {
   return addMonths(today, months);
 }
 
-/** Wochenreview empfohlen: sonntags oder wenn das letzte länger als 7 Tage her ist */
-export function weeklyReviewSuggested(last: string | undefined, today: ISODate, weekday: number): boolean {
-  if (!last) return true;
+/**
+ * Wochenreview empfohlen: sonntags oder wenn das letzte länger als 7 Tage her ist.
+ * Noch nie gemacht: frühestens eine Woche nach dem ersten Eintrag.
+ */
+export function weeklyReviewSuggested(last: string | undefined, today: ISODate, weekday: number, firstUse?: string): boolean {
+  if (!last) return !!firstUse && diffDays(dateOfISO(firstUse), today) >= 7;
   const days = diffDays(dateOfISO(last), today);
   return days >= 7 || (weekday === 7 && days >= 1);
 }
@@ -117,4 +120,9 @@ export function backupSuggested(lastBackupAt: string | undefined, today: ISODate
   if (items.length === 0) return false;
   const since = lastBackupAt ?? items.reduce((min, i) => (i.createdAt < min ? i.createdAt : min), items[0].createdAt);
   return diffDays(dateOfISO(since), today) >= 7;
+}
+
+/** Zeitpunkt des ältesten Eintrags (für Erinnerungen, die erst nach einer Weile sinnvoll sind) */
+export function firstItemDate(items: Item[]): string | undefined {
+  return items.reduce<string | undefined>((min, i) => (!min || i.createdAt < min ? i.createdAt : min), undefined);
 }

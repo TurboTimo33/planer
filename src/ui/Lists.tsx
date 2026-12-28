@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { fmtShort, isoWeekday } from '../core/dates';
-import { backupSuggested, weeklyReviewSuggested } from '../core/goals';
+import { backupSuggested, firstItemDate, weeklyReviewSuggested } from '../core/goals';
 import { isDuty } from '../core/ops';
 import { compareTasks } from '../core/priority';
 import type { Item } from '../core/types';
@@ -12,7 +12,7 @@ import { TaskRow } from './PlanView';
 export function Menu({ onClose }: { onClose: () => void }) {
   const { data, today } = useStore();
   const nav = useNav();
-  const review = weeklyReviewSuggested(data.settings.lastWeeklyReviewAt, today, isoWeekday(today));
+  const review = weeklyReviewSuggested(data.settings.lastWeeklyReviewAt, today, isoWeekday(today), firstItemDate(data.items));
   const backup = backupSuggested(data.settings.lastBackupAt, today, data.items);
   const go = (v: View) => {
     onClose();
