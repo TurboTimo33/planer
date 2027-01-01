@@ -4,7 +4,8 @@ import { completeItem, rollover, uid, uncompleteItem } from '../core/ops';
 import { planDays, type PlanResult } from '../core/planner';
 import { DEFAULT_SETTINGS, type AppData, type Completion, type Goal, type HistoryEntry, type ISODate, type Item, type Settings, type Snapshot } from '../core/types';
 import { IndexedDbRepository, type Changes, type Repository } from '../data/repository';
-import { pushBackup } from '../data/cloud';
+import { fetchSyncState, pushBackup, pushSyncState } from '../data/cloud';
+import { applyState, asNewTruth, fingerprint, mergeStates, SHARED_SETTINGS, stateOf, type SyncState } from '../data/sync';
 import { fetchSiriEntries } from '../data/siri';
 
 export interface Mutation {
@@ -50,6 +51,8 @@ interface Store {
   cloudStatus: CloudStatus;
   /** Sofort online sichern. false, wenn nicht eingerichtet, leer oder fehlgeschlagen. */
   backupNow: () => Promise<boolean>;
+  /** Mit dem gemeinsamen Online-Stand abgleichen (Laptop und iPhone) */
+  syncNow: () => Promise<boolean>;
 }
 
 const Ctx = createContext<Store | null>(null);
@@ -114,6 +117,29 @@ function toChanges(m: Mutation): Changes {
   };
 }
 
+/**
+ * Für den Sync: Jede Änderung bekommt einen Zeitstempel, endgültig Entferntes einen Grabstein,
+ * damit das andere Gerät weiß, was neuer ist und was nicht zurückkommen darf.
+ */
+function stampForSync(m: Mutation, now: string, settings: Settings): { m: Mutation; settings: Settings } {
+  const deletes = [...(m.deleteItems ?? []), ...(m.deleteGoals ?? []), ...(m.deleteCompletions ?? [])];
+  const revived = [...(m.items ?? []), ...(m.goals ?? []), ...(m.completions ?? [])].map((x) => x.id);
+  let tombstones = settings.tombstones;
+  if (deletes.length || revived.some((id) => tombstones?.[id])) {
+    tombstones = { ...(tombstones ?? {}) };
+    for (const id of deletes) tombstones[id] = now;
+    for (const id of revived) delete tombstones[id];
+  }
+  return {
+    m: {
+      ...m,
+      items: m.items?.map((i) => ({ ...i, updatedAt: now })),
+      goals: m.goals?.map((g) => ({ ...g, updatedAt: now })),
+    },
+    settings: tombstones === settings.tombstones ? settings : { ...settings, tombstones },
+  };
+}
+
 export function StoreProvider({ children, repo: repoProp }: { children: ReactNode; repo?: Repository }) {
   const repo = useMemo(() => repoProp ?? new IndexedDbRepository(), [repoProp]);
   const [ready, setReady] = useState(false);
@@ -138,12 +164,14 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
     async (label, m, opts = {}) => {
       const before = dataRef.current;
       const entry: HistoryEntry = { id: uid(), at: stamp(new Date()), label, auto: !!opts.auto, before: snapshotOf(before, m) };
-      const applied = applyMutation(before, m);
+      const stamped = stampForSync(m, entry.at, before.settings);
+      const applied = { ...applyMutation(before, stamped.m), settings: stamped.settings };
       const synced = syncPlanned(applied, toISODate(new Date()));
       dataRef.current = synced.data;
       setData(synced.data);
-      const ch = toChanges(m);
-      ch.items = [...(m.items ?? []).filter((i) => !synced.changed.some((c) => c.id === i.id)), ...synced.changed];
+      const ch = toChanges(stamped.m);
+      ch.items = [...(stamped.m.items ?? []).filter((i) => !synced.changed.some((c) => c.id === i.id)), ...synced.changed];
+      if (stamped.settings !== before.settings) ch.settings = synced.data.settings;
       if (!opts.silent) {
         const nextHistory = [...historyRef.current, entry].slice(-MAX_HISTORY);
         historyRef.current = nextHistory;
@@ -169,7 +197,8 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
       let settings = dataRef.current.settings;
       if (settings.lastRollover?.historyId === historyId) settings = { ...settings, lastRollover: { ...settings.lastRollover, dismissed: true } };
       if (settings.closedHistoryId === historyId) settings = { ...settings, closedDay: undefined, closedHistoryId: undefined };
-      const applied = { ...applyMutation(dataRef.current, m), settings };
+      const stamped = stampForSync(m, stamp(new Date()), settings);
+      const applied = { ...applyMutation(dataRef.current, stamped.m), settings: stamped.settings };
       const synced = syncPlanned(applied, toISODate(new Date()));
       const nextData = synced.data;
       dataRef.current = nextData;
@@ -177,10 +206,10 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
       const nextHistory = historyRef.current.filter((h) => h.id !== historyId);
       historyRef.current = nextHistory;
       setHistory(nextHistory);
-      const ch = toChanges(m);
-      ch.items = [...(m.items ?? []), ...synced.changed];
+      const ch = toChanges(stamped.m);
+      ch.items = [...(stamped.m.items ?? []), ...synced.changed];
       ch.deleteHistory = [historyId];
-      ch.settings = settings;
+      ch.settings = nextData.settings;
       await repo.save(ch);
       setToast({ id: uid(), text: `Rückgängig gemacht: ${entry.label}` });
     },
@@ -190,6 +219,8 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
   const updateSettings = useCallback<Store['updateSettings']>(
     async (patch) => {
       const settings = { ...dataRef.current.settings, ...patch };
+      // Gemeinsame Einstellungen (Budget, Zeitfenster, Tag abgeschlossen ...) bekommen einen Zeitstempel für den Sync
+      if (Object.keys(patch).some((k) => (SHARED_SETTINGS as readonly string[]).includes(k))) settings.sharedUpdatedAt = stamp(new Date());
       const synced = syncPlanned({ ...dataRef.current, settings }, toISODate(new Date()));
       dataRef.current = synced.data;
       setData(synced.data);
@@ -353,21 +384,97 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
     }
   }, []);
 
+  // ---------- Sync Laptop und iPhone ----------
+  const syncing = useRef(false);
+  const syncNow = useCallback(async () => {
+    const c = dataRef.current.settings.cloud;
+    if (!c?.url || !c.anonKey || !c.secret || syncing.current) return false;
+    syncing.current = true;
+    try {
+      const json = await fetchSyncState(c);
+      const remote: SyncState | null = json ? JSON.parse(json) : null;
+      const day = toISODate(new Date());
+      // Mit dem aktuellen lokalen Stand zusammenführen (falls während des Abrufs etwas geändert wurde)
+      const cur = dataRef.current;
+      const local = stateOf(cur);
+      const merged = remote ? mergeStates(local, remote, day) : local;
+      const fp = fingerprint(merged);
+      if (fp !== fingerprint(local)) {
+        const synced = syncPlanned(applyState(cur, merged), day);
+        const ids = (list: { id: string }[]) => new Set(list.map((x) => x.id));
+        const itemIds = ids(synced.data.items);
+        const goalIds = ids(synced.data.goals);
+        const compIds = ids(synced.data.completions);
+        dataRef.current = synced.data;
+        setData(synced.data);
+        await repo.save({
+          items: synced.data.items,
+          deleteItems: cur.items.filter((i) => !itemIds.has(i.id)).map((i) => i.id),
+          goals: synced.data.goals,
+          deleteGoals: cur.goals.filter((g) => !goalIds.has(g.id)).map((g) => g.id),
+          completions: synced.data.completions,
+          deleteCompletions: cur.completions.filter((x) => !compIds.has(x.id)).map((x) => x.id),
+          settings: synced.data.settings,
+        });
+      }
+      const empty = merged.items.length + merged.goals.length + merged.completions.length === 0;
+      if (!empty && (!remote || fp !== fingerprint(remote))) await pushSyncState(c, JSON.stringify(merged));
+      const t = stamp(new Date());
+      try {
+        localStorage.setItem(CLOUD_OK_KEY, t);
+      } catch {
+        /* egal */
+      }
+      setCloudStatus({ lastOk: t });
+      return true;
+    } catch (e) {
+      setCloudStatus((s) => ({ ...s, error: navigator.onLine === false ? 'Gerade offline' : (e as Error).message }));
+      return false;
+    } finally {
+      syncing.current = false;
+    }
+  }, [repo]);
+
+  /** Abgleichen und zusätzlich die Tages-Sicherung dieses Geräts aktualisieren */
+  const runCloud = useCallback(async () => {
+    await syncNow();
+    await backupNow();
+  }, [syncNow, backupNow]);
+
+  // Nach Änderungen (kurz gewartet, damit mehrere Änderungen zusammen gehen)
   useEffect(() => {
     if (!ready || !data.settings.cloud?.anonKey) return;
     window.clearTimeout(backupTimer.current);
-    backupTimer.current = window.setTimeout(backupNow, 4000);
+    backupTimer.current = window.setTimeout(runCloud, 3000);
     return () => window.clearTimeout(backupTimer.current);
-  }, [data, ready, backupNow]);
+  }, [data, ready, runCloud]);
 
+  // Beim Öffnen, beim Zurückkehren in die App, wenn wieder online, und jede Minute
   useEffect(() => {
-    const onOnline = () => backupNow();
+    if (!ready) return;
+    syncNow();
+    const onVisible = () => document.visibilityState === 'visible' && syncNow();
+    const onOnline = () => runCloud();
+    const id = window.setInterval(() => document.visibilityState === 'visible' && syncNow(), 60000);
+    document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('online', onOnline);
-    return () => window.removeEventListener('online', onOnline);
-  }, [backupNow]);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [ready, syncNow, runCloud]);
 
   const replaceAll = useCallback<Store['replaceAll']>(
-    async (next) => {
+    async (restored) => {
+      // Eine geladene Sicherung wird der neue gemeinsame Stand (auch für das andere Gerät beim Sync).
+      // Geräte-Einstellungen (Online-Verbindung usw.) bleiben erhalten.
+      const cur = dataRef.current;
+      const truth = asNewTruth(cur, restored, stamp(new Date()));
+      const next: AppData = {
+        ...truth,
+        settings: { ...truth.settings, cloud: cur.settings.cloud ?? restored.settings.cloud, lastBackupAt: cur.settings.lastBackupAt },
+      };
       await repo.replaceAll({ ...next, history: [] });
       dataRef.current = next;
       historyRef.current = [];
@@ -398,6 +505,7 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
     refreshSiri,
     cloudStatus,
     backupNow,
+    syncNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

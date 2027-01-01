@@ -92,6 +92,7 @@ export interface Goal {
   title: string;
   notes?: string;
   createdAt: string;
+  updatedAt?: string;
   status: 'active' | 'archived';
 }
 
@@ -125,6 +126,10 @@ export interface Settings {
   closedDay?: ISODate;
   closedHistoryId?: string;
   lastBacklogReviewAt?: string;
+  /** Sync: Zeitpunkt der letzten Änderung an gemeinsamen Einstellungen */
+  sharedUpdatedAt?: string;
+  /** Sync: endgültig entfernte Einträge (id → Zeitpunkt), damit sie nicht zurückkommen */
+  tombstones?: Record<string, string>;
   cloud?: CloudSettings;
 }
 

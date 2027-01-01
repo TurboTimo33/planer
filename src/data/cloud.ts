@@ -111,9 +111,24 @@ export function thisDevice(): Device {
   return { id, name };
 }
 
-export async function pushBackup(c: CloudSettings, data: AppData, device: Device = thisDevice()): Promise<void> {
-  const payload = await encryptText(backupPayload(data), c.secret);
+async function putEncrypted(c: CloudSettings, device: Device, json: string): Promise<void> {
+  const payload = await encryptText(json, c.secret);
   await rpc(c, 'backup_put', { token: await authToken(c.secret), device_id: device.id, device_name: device.name, content: payload });
+}
+
+export async function pushBackup(c: CloudSettings, data: AppData, device: Device = thisDevice()): Promise<void> {
+  await putEncrypted(c, device, backupPayload(data));
+}
+
+/** Gemeinsamer Stand für den Sync: eigene Ablage in derselben Tabelle (kein zusätzliches SQL nötig) */
+const SYNC_DEVICE: Device = { id: 'sync', name: 'Sync' };
+
+export async function pushSyncState(c: CloudSettings, json: string): Promise<void> {
+  await putEncrypted(c, SYNC_DEVICE, json);
+}
+
+export async function fetchSyncState(c: CloudSettings): Promise<string | null> {
+  return fetchBackup(c, { device_id: SYNC_DEVICE.id, day: '' });
 }
 
 export interface BackupVersion {
@@ -123,8 +138,10 @@ export interface BackupVersion {
   updated_at: string;
 }
 
+/** Sicherungen der Geräte (ohne die Sync-Ablage) */
 export async function listBackups(c: CloudSettings): Promise<BackupVersion[]> {
-  return (await rpc<BackupVersion[]>(c, 'backup_list', { token: await authToken(c.secret) })) ?? [];
+  const rows = (await rpc<BackupVersion[]>(c, 'backup_list', { token: await authToken(c.secret) })) ?? [];
+  return rows.filter((r) => r.device_id !== SYNC_DEVICE.id);
 }
 
 /** Lädt eine Sicherung (ohne Angaben: die neueste aller Geräte) und entschlüsselt sie zu Backup-JSON */
@@ -132,7 +149,7 @@ export async function fetchBackup(c: CloudSettings, v?: Pick<BackupVersion, 'dev
   const rows = await rpc<{ payload: string }[]>(c, 'backup_get', {
     token: await authToken(c.secret),
     wanted_device: v?.device_id ?? null,
-    wanted: v?.day ?? null,
+    wanted: v?.day || null,
   });
   if (!rows?.length) return null;
   return decryptText(rows[0].payload, c.secret);

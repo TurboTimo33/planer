@@ -19,7 +19,7 @@ import { useStore } from '../state/store';
 
 /** Online-Sicherung und Siri über Supabase: Einrichtung, Status, Wiederherstellen */
 export function CloudSection() {
-  const { data, updateSettings, replaceAll, refreshSiri, showToast, cloudStatus, backupNow } = useStore();
+  const { data, updateSettings, replaceAll, refreshSiri, showToast, cloudStatus, backupNow, syncNow } = useStore();
   const cloud = data.settings.cloud;
   const connected = !!(cloud?.url && cloud.anonKey && cloud.secret);
   const [url, setUrl] = useState(cloud?.url ?? '');
@@ -33,8 +33,6 @@ export function CloudSection() {
   // Vorbereitet, damit Kopieren sofort beim Tippen passiert (Safari auf dem iPhone verlangt das)
   const [sql, setSql] = useState('');
   const [siriKey, setSiriKey] = useState('');
-  /** Beim Verbinden per Code: online und auf dem Gerät liegen Daten, du entscheidest */
-  const [choice, setChoice] = useState<{ c: CloudSettings; latest: BackupVersion } | null>(null);
 
   useEffect(() => {
     if (!cloud?.secret) {
@@ -90,8 +88,7 @@ export function CloudSection() {
       const dev = thisDevice();
       await pushBackup(c, data, { id: `${dev.id}-vorher`, name: `${dev.name} (vor dem Laden)` });
     }
-    const parsed = parseBackup(json);
-    await replaceAll({ ...parsed, settings: { ...parsed.settings, cloud: c } });
+    await replaceAll(parseBackup(json));
     return true;
   };
 
@@ -102,15 +99,11 @@ export function CloudSection() {
     setBusy(true);
     setStatus('Verbinde …');
     try {
-      const existing = await listBackups(c);
+      await listBackups(c); // prüft, ob Schlüssel und SQL passen
       await updateSettings({ cloud: c });
-      if (existing.length && !hasLocalData) {
-        await restore(c);
-        setStatus('Verbunden. Deine Online-Sicherung wurde geladen.');
-      } else {
-        await backupNow();
-        setStatus('Verbunden. Ab jetzt wird automatisch gesichert. Kopiere jetzt deinen Sicherungscode und lege ihn sicher ab.');
-      }
+      await syncNow();
+      await backupNow();
+      setStatus('Verbunden. Ab jetzt wird automatisch gesichert und mit deinen anderen Geräten abgeglichen. Kopiere jetzt deinen Sicherungscode und lege ihn sicher ab.');
       setShowCode(true);
     } catch (e) {
       fail(e);
@@ -125,16 +118,11 @@ export function CloudSection() {
     setStatus('Prüfe den Sicherungscode …');
     try {
       const c = decodeRecoveryCode(code);
-      const existing = await listBackups(c);
-      if (!existing.length) {
-        await updateSettings({ cloud: c });
-        await backupNow();
-        setStatus('Verbunden. Online lag noch keine Sicherung, ab jetzt wird automatisch gesichert.');
-        return;
-      }
-      // Online liegt schon etwas: immer nachfragen, nie ungefragt laden
-      setChoice({ c, latest: existing[0] });
-      setStatus('');
+      await listBackups(c); // prüft den Code
+      await updateSettings({ cloud: c });
+      const ok = await syncNow();
+      await backupNow();
+      setStatus(ok ? 'Verbunden. Dieses Gerät hat jetzt denselben Stand wie deine anderen Geräte und wird automatisch gesichert.' : 'Verbunden, der erste Abgleich hat aber noch nicht geklappt. Die App versucht es gleich erneut.');
     } catch (e) {
       fail(e);
     } finally {
@@ -148,35 +136,6 @@ export function CloudSection() {
       setVersions(await listBackups(cloud));
     } catch (e) {
       fail(e);
-    }
-  };
-
-  /** Auswahl beim Verbinden per Code */
-  const chooseOnline = async () => {
-    if (!choice) return;
-    setBusy(true);
-    try {
-      await restore(choice.c, choice.latest);
-      setStatus(`Fertig. Die Sicherung vom ${fmtShort(choice.latest.day)} (${choice.latest.device_name ?? 'Gerät'}) ist geladen.`);
-      setChoice(null);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const chooseLocal = async () => {
-    if (!choice) return;
-    setBusy(true);
-    try {
-      await updateSettings({ cloud: choice.c });
-      await backupNow();
-      setStatus('Verbunden. Die Daten von diesem Gerät werden ab jetzt automatisch gesichert.');
-      setChoice(null);
-    } catch (e) {
-      fail(e);
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -221,20 +180,20 @@ export function CloudSection() {
         <div className="section-title">Online-Sicherung und Siri</div>
         <div className="stack">
           <div className="banner calm" style={{ margin: 0 }}>
-            <strong>Automatisch aktiv.</strong> Nach jeder Änderung wird verschlüsselt gesichert, die letzten 30 Tage bleiben erhalten.
+            <strong>Automatisch aktiv.</strong> Änderungen werden verschlüsselt gesichert und mit deinen anderen Geräten abgeglichen. Die letzten 30 Tage bleiben als Sicherung erhalten.
             <div className="subtle" style={{ marginTop: 4 }}>
-              {lastOk ? `Zuletzt gesichert: ${fmtShort(dateOfISO(lastOk))}, ${lastOk.slice(11, 16)} Uhr` : 'Auf diesem Gerät noch nicht gesichert.'}
+              {lastOk ? `Zuletzt abgeglichen: ${fmtShort(dateOfISO(lastOk))}, ${lastOk.slice(11, 16)} Uhr` : 'Auf diesem Gerät noch nicht abgeglichen.'}
               {cloudStatus.error ? ` · Letzter Versuch: ${cloudStatus.error}` : ''}
             </div>
           </div>
-          <button className="btn block" disabled={busy} onClick={async () => showToast((await backupNow()) ? 'Online gesichert.' : 'Sichern gerade nicht möglich.')}>
-            Jetzt sichern
+          <button className="btn block" disabled={busy} onClick={async () => showToast((await syncNow()) && (await backupNow()) ? 'Abgeglichen und gesichert.' : 'Gerade nicht möglich (offline?).')}>
+            Jetzt abgleichen
           </button>
 
           <div className="panel">
             <h3>Dein Sicherungscode</h3>
             <p className="subtle" style={{ margin: '0 0 8px' }}>
-              Damit holst du deine Daten auf ein neues Gerät oder nach dem Löschen der App zurück. Lege ihn sicher ab, z. B. in der iPhone-App „Passwörter“ oder als Notiz. Ohne den Code kann niemand die Sicherung lesen, auch du nicht.
+              Damit verbindest du ein weiteres Gerät (z. B. das iPhone) oder holst deine Daten nach dem Löschen der App zurück. Lege ihn sicher ab, z. B. in der iPhone-App „Passwörter“ oder als Notiz. Ohne den Code kann niemand die Sicherung lesen, auch du nicht.
             </p>
             {showCode && (
               <div className="code" style={{ marginBottom: 8 }}>
@@ -353,25 +312,10 @@ export function CloudSection() {
         ) : (
           <>
             <textarea className="textarea" value={code} onChange={(e) => setCode(e.target.value)} placeholder="PLANER1-…" style={{ minHeight: 90 }} />
-            {!choice ? (
-              <button className="btn primary block" disabled={busy || !code.trim()} onClick={connectWithCode}>
-                Verbinden
-              </button>
-            ) : (
-              <div className="panel stack">
-                <div>
-                  Online liegt eine Sicherung vom {fmtShort(choice.latest.day)} ({choice.latest.device_name ?? 'Gerät'}).
-                  {hasLocalData ? ' Auf diesem Gerät sind auch Daten. Welche möchtest du behalten?' : ' Soll sie auf dieses Gerät geladen werden?'}
-                </div>
-                <button className="btn block" disabled={busy} onClick={chooseOnline}>
-                  {hasLocalData ? 'Online-Stand laden (ersetzt dieses Gerät)' : 'Ja, laden'}
-                </button>
-                <button className="btn block" disabled={busy} onClick={chooseLocal}>
-                  {hasLocalData ? 'Daten von diesem Gerät behalten' : 'Nein, leer starten'}
-                </button>
-                <p className="hint" style={{ margin: 0 }}>Keine Sorge: Die jeweils andere Sicherung bleibt online erhalten und kann später noch geladen werden.</p>
-              </div>
-            )}
+            <button className="btn primary block" disabled={busy || !code.trim()} onClick={connectWithCode}>
+              Verbinden
+            </button>
+            <p className="hint" style={{ margin: 0 }}>Die Einträge dieses Geräts und die online gesicherten werden zusammengeführt, nichts wird überschrieben.</p>
           </>
         )}
         {status && <div className="banner calm">{status}</div>}
