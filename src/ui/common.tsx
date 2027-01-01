@@ -21,6 +21,7 @@ export const Icons = {
   close: ico(<path d="M6 6l12 12M18 6L6 18" />),
   check: ico(<path d="M5 12.5l4.5 4.5L19 7.5" />),
   plus: ico(<path d="M12 5v14M5 12h14" />),
+  trash: ico(<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 12.5h9l1-12.5M10 11v5.5M14 11v5.5" />),
   calendar: ico(
     <>
       <rect x="3.5" y="5" width="17" height="15" rx="2.5" />

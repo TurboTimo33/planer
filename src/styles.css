@@ -111,6 +111,8 @@ a { color: var(--calm); }
 .btn:active { transform: scale(0.99); background: var(--surface-2); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+.btn.delete { color: var(--note); }
+.btn.delete svg { width: 18px; height: 18px; }
 .btn.small { min-height: 38px; font-size: 14px; padding: 0 12px; border-radius: 10px; }
 .btn.block { width: 100%; }
 .btn svg { width: 20px; height: 20px; flex: none; }

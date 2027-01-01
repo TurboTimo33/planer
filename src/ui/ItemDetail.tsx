@@ -251,8 +251,8 @@ export function ItemDetail({ id, onClose }: { id: string; onClose: () => void })
               In den Backlog
             </button>
           )}
-          <button className="btn ghost block" onClick={() => { save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.'); onClose(); }}>
-            Löschen
+          <button className="btn block delete" onClick={() => { save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.'); onClose(); }}>
+            {Icons.trash} {item.kind === 'appointment' ? 'Termin löschen' : item.kind === 'routine' ? 'Routine löschen' : 'Aufgabe löschen'}
           </button>
         </div>
       ) : (

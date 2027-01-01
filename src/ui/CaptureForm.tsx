@@ -153,6 +153,13 @@ export function CaptureForm({ draft, onClose }: { draft: CaptureDraft; onClose: 
     else onClose();
   };
 
+  /** Löschen (weich: landet unter „Gelöscht“ in der Suche, Rückgängig möglich) */
+  const remove = async () => {
+    if (!existing) return;
+    await commit(`Gelöscht: ${existing.title}`, { items: [{ ...existing, status: 'deleted', updatedAt: stampNow() }] }, { toast: 'Gelöscht.' });
+    onClose();
+  };
+
   if (after) return <AfterSave item={after.item} warnings={after.warnings} onClose={onClose} />;
 
   return (
@@ -413,6 +420,11 @@ export function CaptureForm({ draft, onClose }: { draft: CaptureDraft; onClose: 
 
       <div style={{ flex: 1 }} />
       <div className="sheet-footer">
+        {existing && existing.status === 'open' && (
+          <button className="btn small delete" style={{ marginBottom: 10 }} onClick={remove}>
+            {Icons.trash} Eintrag löschen
+          </button>
+        )}
         <div className="row2">
           <button className="btn" onClick={onClose}>
             Abbrechen
