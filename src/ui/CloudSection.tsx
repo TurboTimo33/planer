@@ -9,7 +9,9 @@ import {
   fetchBackup,
   generateSecret,
   listBackups,
+  pushBackup,
   setupSql,
+  thisDevice,
   type BackupVersion,
 } from '../data/cloud';
 import { sendSiriTest } from '../data/siri';
@@ -31,6 +33,8 @@ export function CloudSection() {
   // Vorbereitet, damit Kopieren sofort beim Tippen passiert (Safari auf dem iPhone verlangt das)
   const [sql, setSql] = useState('');
   const [siriKey, setSiriKey] = useState('');
+  /** Beim Verbinden per Code: online und auf dem Gerät liegen Daten, du entscheidest */
+  const [choice, setChoice] = useState<{ c: CloudSettings; latest: BackupVersion } | null>(null);
 
   useEffect(() => {
     if (!cloud?.secret) {
@@ -54,10 +58,15 @@ export function CloudSection() {
   /** Schritt 1: SQL kopieren (enthält nur den Hash des Schlüssels) */
   const copySql = () => sql && copy(sql, 'SQL');
 
-  /** Wiederherstellen aus einer Online-Sicherung (ohne Tag: die neueste) */
-  const restore = async (c: CloudSettings, day?: string) => {
-    const json = await fetchBackup(c, day);
+  /** Wiederherstellen aus einer Online-Sicherung (ohne Angabe: die neueste) */
+  const restore = async (c: CloudSettings, v?: BackupVersion) => {
+    const json = await fetchBackup(c, v);
     if (!json) return false;
+    // Den bisherigen Stand dieses Geräts vorher in einer eigenen Ablage sichern, damit nichts verloren geht
+    if (hasLocalData) {
+      const dev = thisDevice();
+      await pushBackup(c, data, { id: `${dev.id}-vorher`, name: `${dev.name} (vor dem Laden)` });
+    }
     const parsed = parseBackup(json);
     await replaceAll({ ...parsed, settings: { ...parsed.settings, cloud: c } });
     return true;
@@ -100,12 +109,9 @@ export function CloudSection() {
         setStatus('Verbunden. Online lag noch keine Sicherung, ab jetzt wird automatisch gesichert.');
         return;
       }
-      if (hasLocalData && !window.confirm('Die Online-Sicherung ersetzt die Daten, die gerade auf diesem Gerät sind. Fortfahren?')) {
-        setStatus('');
-        return;
-      }
-      await restore(c);
-      setStatus(`Fertig. Die Sicherung vom ${fmtShort(existing[0].day)} ist geladen.`);
+      // Online liegt schon etwas: immer nachfragen, nie ungefragt laden
+      setChoice({ c, latest: existing[0] });
+      setStatus('');
     } catch (e) {
       fail(e);
     } finally {
@@ -122,13 +128,43 @@ export function CloudSection() {
     }
   };
 
-  const restoreDay = async (day: string) => {
-    if (!cloud) return;
-    if (!window.confirm(`Die Sicherung vom ${fmtShort(day)} laden? Der aktuelle Stand auf diesem Gerät wird ersetzt.`)) return;
+  /** Auswahl beim Verbinden per Code */
+  const chooseOnline = async () => {
+    if (!choice) return;
     setBusy(true);
     try {
-      await restore(cloud, day);
-      showToast(`Sicherung vom ${fmtShort(day)} geladen.`);
+      await restore(choice.c, choice.latest);
+      setStatus(`Fertig. Die Sicherung vom ${fmtShort(choice.latest.day)} (${choice.latest.device_name ?? 'Gerät'}) ist geladen.`);
+      setChoice(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chooseLocal = async () => {
+    if (!choice) return;
+    setBusy(true);
+    try {
+      await updateSettings({ cloud: choice.c });
+      await backupNow();
+      setStatus('Verbunden. Die Daten von diesem Gerät werden ab jetzt automatisch gesichert.');
+      setChoice(null);
+    } catch (e) {
+      fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreVersion = async (v: BackupVersion) => {
+    if (!cloud) return;
+    const label = `${v.device_name ?? 'Gerät'}, ${fmtShort(v.day)}`;
+    if (!window.confirm(`Die Sicherung „${label}“ laden? Der aktuelle Stand auf diesem Gerät wird ersetzt.`)) return;
+    setBusy(true);
+    try {
+      await restore(cloud, v);
+      showToast(`Sicherung „${label}“ geladen.`);
     } catch (e) {
       fail(e);
     } finally {
@@ -205,12 +241,15 @@ export function CloudSection() {
             ) : (
               <div className="list">
                 {versions.map((v) => (
-                  <div className="row-item" key={v.day}>
+                  <div className="row-item" key={`${v.device_id}-${v.day}`}>
                     <div className="main">
-                      <div className="t">{fmtShort(v.day)}</div>
+                      <div className="t">
+                        {fmtShort(v.day)} · {v.device_name ?? 'Gerät'}
+                        {v.device_id === thisDevice().id ? ' (dieses Gerät)' : ''}
+                      </div>
                       <div className="s">zuletzt um {new Date(v.updated_at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</div>
                     </div>
-                    <button className="btn small" disabled={busy} onClick={() => restoreDay(v.day)}>
+                    <button className="btn small" disabled={busy} onClick={() => restoreVersion(v)}>
                       Laden
                     </button>
                   </div>
@@ -289,9 +328,25 @@ export function CloudSection() {
         ) : (
           <>
             <textarea className="textarea" value={code} onChange={(e) => setCode(e.target.value)} placeholder="PLANER1-…" style={{ minHeight: 90 }} />
-            <button className="btn primary block" disabled={busy || !code.trim()} onClick={connectWithCode}>
-              Daten wiederherstellen
-            </button>
+            {!choice ? (
+              <button className="btn primary block" disabled={busy || !code.trim()} onClick={connectWithCode}>
+                Verbinden
+              </button>
+            ) : (
+              <div className="panel stack">
+                <div>
+                  Online liegt eine Sicherung vom {fmtShort(choice.latest.day)} ({choice.latest.device_name ?? 'Gerät'}).
+                  {hasLocalData ? ' Auf diesem Gerät sind auch Daten. Welche möchtest du behalten?' : ' Soll sie auf dieses Gerät geladen werden?'}
+                </div>
+                <button className="btn block" disabled={busy} onClick={chooseOnline}>
+                  {hasLocalData ? 'Online-Stand laden (ersetzt dieses Gerät)' : 'Ja, laden'}
+                </button>
+                <button className="btn block" disabled={busy} onClick={chooseLocal}>
+                  {hasLocalData ? 'Daten von diesem Gerät behalten' : 'Nein, leer starten'}
+                </button>
+                <p className="hint" style={{ margin: 0 }}>Keine Sorge: Die jeweils andere Sicherung bleibt online erhalten und kann später noch geladen werden.</p>
+              </div>
+            )}
           </>
         )}
         {status && <div className="banner calm">{status}</div>}

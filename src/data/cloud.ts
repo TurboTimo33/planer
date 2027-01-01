@@ -89,12 +89,36 @@ export function backupPayload(data: AppData): string {
   return JSON.stringify({ app: 'planer', version: 1, items: data.items, goals: data.goals, completions: data.completions, settings });
 }
 
-export async function pushBackup(c: CloudSettings, data: AppData): Promise<void> {
+/** Jedes Gerät hat eine eigene Sicherung, damit sich Laptop und iPhone nie gegenseitig überschreiben */
+export interface Device {
+  id: string;
+  name: string;
+}
+
+export function thisDevice(): Device {
+  const ua = navigator.userAgent;
+  const name = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? 'Android' : 'Computer';
+  let id = '';
+  try {
+    id = localStorage.getItem('planer.deviceId') ?? '';
+    if (!id) {
+      id = generateSecret().slice(0, 16);
+      localStorage.setItem('planer.deviceId', id);
+    }
+  } catch {
+    id = `${name}-unbekannt`;
+  }
+  return { id, name };
+}
+
+export async function pushBackup(c: CloudSettings, data: AppData, device: Device = thisDevice()): Promise<void> {
   const payload = await encryptText(backupPayload(data), c.secret);
-  await rpc(c, 'backup_put', { token: await authToken(c.secret), content: payload });
+  await rpc(c, 'backup_put', { token: await authToken(c.secret), device_id: device.id, device_name: device.name, content: payload });
 }
 
 export interface BackupVersion {
+  device_id: string;
+  device_name: string;
   day: string;
   updated_at: string;
 }
@@ -103,9 +127,13 @@ export async function listBackups(c: CloudSettings): Promise<BackupVersion[]> {
   return (await rpc<BackupVersion[]>(c, 'backup_list', { token: await authToken(c.secret) })) ?? [];
 }
 
-/** Lädt eine Sicherung (ohne Tag: die neueste) und entschlüsselt sie zu Backup-JSON */
-export async function fetchBackup(c: CloudSettings, day?: string): Promise<string | null> {
-  const rows = await rpc<{ payload: string }[]>(c, 'backup_get', { token: await authToken(c.secret), wanted: day ?? null });
+/** Lädt eine Sicherung (ohne Angaben: die neueste aller Geräte) und entschlüsselt sie zu Backup-JSON */
+export async function fetchBackup(c: CloudSettings, v?: Pick<BackupVersion, 'device_id' | 'day'>): Promise<string | null> {
+  const rows = await rpc<{ payload: string }[]>(c, 'backup_get', {
+    token: await authToken(c.secret),
+    wanted_device: v?.device_id ?? null,
+    wanted: v?.day ?? null,
+  });
   if (!rows?.length) return null;
   return decryptText(rows[0].payload, c.secret);
 }
@@ -142,11 +170,14 @@ alter table public.planer_key enable row level security;
 insert into public.planer_key (id, token_hash) values (1, '${tokenHash}')
 on conflict (id) do update set token_hash = excluded.token_hash;
 
--- Verschlüsselte Sicherungen: eine pro Tag, die letzten 30 Tage
+-- Verschlüsselte Sicherungen: eine pro Gerät und Tag, die letzten 30 Tage
 create table if not exists public.planer_backup (
-  day date primary key,
+  device_id text not null,
+  device_name text,
+  day date not null,
   updated_at timestamptz not null default now(),
-  payload text not null
+  payload text not null,
+  primary key (device_id, day)
 );
 alter table public.planer_backup enable row level security;
 
@@ -171,32 +202,35 @@ begin
   end if;
 end $$;
 
-create or replace function public.backup_put(token text, content text) returns text
+create or replace function public.backup_put(token text, device_id text, device_name text, content text) returns text
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform public.planer_check(token);
   if length(content) > 10000000 then raise exception 'too large'; end if;
-  insert into public.planer_backup (day, updated_at, payload) values (current_date, now(), content)
-  on conflict (day) do update set updated_at = now(), payload = excluded.payload;
-  delete from public.planer_backup where day < current_date - 30;
+  insert into public.planer_backup (device_id, device_name, day, updated_at, payload)
+  values (left(backup_put.device_id, 40), left(backup_put.device_name, 40), current_date, now(), content)
+  on conflict on constraint planer_backup_pkey do update set updated_at = now(), payload = excluded.payload, device_name = excluded.device_name;
+  delete from public.planer_backup b where b.day < current_date - 30;
   return 'ok';
 end $$;
 
 create or replace function public.backup_list(token text)
-returns table (day date, updated_at timestamptz)
+returns table (device_id text, device_name text, day date, updated_at timestamptz)
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform public.planer_check(token);
-  return query select b.day, b.updated_at from public.planer_backup b order by b.day desc;
+  return query select b.device_id, b.device_name, b.day, b.updated_at from public.planer_backup b
+    order by b.updated_at desc;
 end $$;
 
-create or replace function public.backup_get(token text, wanted date default null)
+create or replace function public.backup_get(token text, wanted_device text default null, wanted date default null)
 returns table (day date, payload text)
 language plpgsql security definer set search_path = public, extensions as $$
 begin
   perform public.planer_check(token);
   return query select b.day, b.payload from public.planer_backup b
-    where wanted is null or b.day = wanted order by b.day desc limit 1;
+    where (wanted_device is null or b.device_id = wanted_device) and (wanted is null or b.day = wanted)
+    order by b.updated_at desc limit 1;
 end $$;
 
 create or replace function public.siri_add(secret text, title text, kind text default null,
@@ -224,9 +258,9 @@ begin
 end $$;
 
 revoke all on function public.planer_check(text) from public, anon, authenticated;
-grant execute on function public.backup_put(text, text) to anon;
+grant execute on function public.backup_put(text, text, text, text) to anon;
 grant execute on function public.backup_list(text) to anon;
-grant execute on function public.backup_get(text, date) to anon;
+grant execute on function public.backup_get(text, text, date) to anon;
 grant execute on function public.siri_add(text, text, text, text, text) to anon;
 grant execute on function public.siri_fetch(text) to anon;
 grant execute on function public.siri_ack(text, bigint[]) to anon;
