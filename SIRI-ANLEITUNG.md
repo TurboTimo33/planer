@@ -29,51 +29,40 @@ Dann **Verbinden**. Ab jetzt sichert die App automatisch und verschlüsselt. **K
 
 Auf einem weiteren Gerät (z. B. Laptop): dieselbe Stelle → **Ich habe einen Sicherungscode** → Code einfügen → **Daten wiederherstellen**.
 
-## 3. Den Kurzbefehl bauen (iPhone, 10 Min)
+## 3. Den Kurzbefehl bauen (iPhone, ca. 5 Min)
 
-Öffne die App **Kurzbefehle** → **+** (neuer Kurzbefehl) → oben den Namen auf **`Neuer Eintrag`** setzen. Genau dieser Name ist der Satz, den du zu Siri sagst.
+Vorher im Planer unter Einstellungen → „Online-Sicherung und Siri“ → Abschnitt **Siri** bereitlegen: **„URL kopieren“**, **„API-Schlüssel kopieren“**, **„Siri-Schlüssel kopieren“** (jeweils kopieren, wenn du sie unten einfügst).
 
-Füge die Aktionen in dieser Reihenfolge hinzu. Über die Suchleiste unten findest du jede Aktion per Name:
+App **Kurzbefehle** → **+** → oben den Namen auf **`Neuer Eintrag`** setzen. Dann drei Aktionen hinzufügen (unten über die Suche):
 
-| # | Aktion | Einstellung |
-|---|---|---|
-| 1 | **Text** | leer lassen |
-| 2 | **Variable konfigurieren** | Name: `Wann` (Wert: Text aus 1) |
-| 3 | **Text** | leer lassen |
-| 4 | **Variable konfigurieren** | Name: `Prio` |
-| 5 | **Nach Eingabe fragen** | Frage: `Was soll ich notieren?` · Typ: Text |
-| 6 | **Variable konfigurieren** | Name: `Name` (Wert: *Angegebene Eingabe*) |
-| 7 | **Aus Menü auswählen** | Frage: `Aufgabe, Termin oder Idee?` · Optionen: `Aufgabe`, `Termin`, `Idee` |
-| 7a | unter **Aufgabe**: **Text** `Aufgabe` → **Variable konfigurieren** `Art` · dann **Nach Eingabe fragen** `Priorität? Sag hoch, mittel, gering oder weiter.` → **Variable konfigurieren** `Prio` |
-| 7b | unter **Termin**: **Text** `Termin` → **Variable konfigurieren** `Art` · dann **Nach Eingabe fragen** `Wann? Zum Beispiel Mittwoch 15 Uhr.` → **Variable konfigurieren** `Wann` |
-| 7c | unter **Idee**: **Text** `Idee` → **Variable konfigurieren** `Art` |
-| 8 | **Inhalte von URL abrufen** | siehe unten |
-| 9 | **Text sprechen** | `Notiert.` |
+1. **Nach Eingabe fragen**: Frage `Was soll ich notieren?`, Eingabetyp **Text**.
+2. **Inhalte von URL abrufen**:
+   - URL: deine Project URL + `/rest/v1/rpc/siri_add`, also `https://qjcrurnjjwcxxunyzezn.supabase.co/rest/v1/rpc/siri_add`
+   - auf den Pfeil/„Mehr anzeigen“ tippen → Methode **POST**
+   - **Header** hinzufügen: `apikey` → API-Schlüssel einfügen. Zweiter Header: `Content-Type` → `application/json`
+   - **Hauptteil der Anfrage: JSON** mit zwei Feldern (Typ Text):
+     - `secret` → Siri-Schlüssel einfügen
+     - `title` → die Variable **Angegebene Eingabe** (aus Schritt 1) auswählen
+3. **Text sprechen**: `Notiert.`
 
-**Einstellungen für Aktion 8 („Inhalte von URL abrufen“):**
+Fertig. Empfohlen: In den Details des Kurzbefehls (ⓘ) **„Auf Sperrbildschirm verwenden“** erlauben, damit es im Auto ohne Entsperren geht.
 
-- URL: deine Project URL (in der App: „URL kopieren“) mit `/rest/v1/rpc/siri_add` dahinter, also `https://DEIN-PROJEKT.supabase.co/rest/v1/rpc/siri_add`
-- Auf **„Mehr anzeigen“** tippen
-- Methode: **POST**
-- Header hinzufügen:
-  - `apikey` → dein API-Schlüssel (in der App: Einstellungen → „API-Schlüssel kopieren“)
-  - `Content-Type` → `application/json`
-- Hauptteil der Anfrage: **JSON**, fünf Felder (alle Typ *Text*):
-  - `secret` → dein **Siri-Schlüssel** (in der App: Einstellungen → „Siri-Schlüssel kopieren“)
-  - `title` → Variable **Name**
-  - `kind` → Variable **Art**
-  - `when_text` → Variable **Wann**
-  - `priority` → Variable **Prio**
+**Was du sagen kannst** (die App erkennt es selbst):
 
-Fertig. Optional: In den Kurzbefehl-Einstellungen (ⓘ) **„Auf Sperrbildschirm erlauben“** aktivieren, sonst musst du im Auto erst entsperren.
+| Du sagst | Ergebnis |
+|---|---|
+| „Mail an Prof Müller“ | Aufgabe |
+| „Friseur Mittwoch 15 Uhr“ | Termin (mit Hinweis auf Kalender-Export) |
+| „Hausarbeit abgeben bis Freitag“ | Aufgabe mit Deadline |
+| „Wäsche morgen“ | Aufgabe für morgen |
+| „Wichtig Steuer machen“ | Aufgabe mit Priorität hoch |
+| „Idee Spanisch lernen“ | Backlog |
 
 ## 4. Testen
 
-1. **Zu Hause:** „Hey Siri, neuer Eintrag“ → „Mail an Anna“ → „Aufgabe“ → „weiter“. Siri sagt „Notiert.“
-   Planer öffnen: Unten erscheint kurz *Von Siri: „Mail an Anna“*, die Aufgabe ist eingeplant.
-2. **Termin:** „Hey Siri, neuer Eintrag“ → „Friseur“ → „Termin“ → „Mittwoch 15 Uhr“.
-   Im Planer: Der Termin steht am Mittwoch um 15 Uhr. Wenn er dran ist, bietet die Jetzt-Ansicht **„In den Kalender“** an (Erinnerung aufs iPhone).
-3. **Im Auto (CarPlay oder Freisprechen):** dasselbe, nur mit Siri-Taste am Lenkrad oder „Hey Siri“. Prüfe danach im Stand, ob der Eintrag angekommen ist.
+1. **Zu Hause:** „Hey Siri, neuer Eintrag“ → „Mail an Anna“. Siri sagt „Notiert.“ Planer öffnen: Unten erscheint kurz *Von Siri: „Mail an Anna“*.
+2. **Termin:** „Hey Siri, neuer Eintrag“ → „Friseur Mittwoch 15 Uhr“. Im Planer steht der Termin am Mittwoch, 15 Uhr.
+3. **Im Auto** (CarPlay oder Freisprechen): dasselbe per Siri-Taste am Lenkrad oder „Hey Siri“. Danach im Stand prüfen, ob es angekommen ist.
 
 ## Wenn etwas nicht klappt
 

@@ -86,6 +86,16 @@ describe('Siri-Anbindung', () => {
     expect(i.notes).toMatch(/nächste Woche/);
   });
 
+  it('ein einziger gesprochener Satz wird richtig eingeordnet', () => {
+    const one = (t: string) => rowToItem(row(t, null), MON, now);
+    expect(one('Mail an Prof Müller')).toMatchObject({ kind: 'task', list: 'plan', title: 'Mail an Prof Müller' });
+    expect(one('Friseur Mittwoch 15 Uhr')).toMatchObject({ kind: 'appointment', title: 'Friseur', date: '2027-01-06', time: '15:00' });
+    expect(one('Hausarbeit abgeben bis Freitag')).toMatchObject({ kind: 'task', title: 'Hausarbeit abgeben', deadline: '2027-01-08' });
+    expect(one('Idee Spanisch lernen')).toMatchObject({ list: 'someday', title: 'Spanisch lernen' });
+    expect(one('Wichtig Steuer machen')).toMatchObject({ priority: 'must', title: 'Steuer machen' });
+    expect(one('wäsche morgen')).toMatchObject({ title: 'Wäsche', day: '2027-01-05' });
+  });
+
   it('Aufgabe wird eingeplant, Idee kommt in den Backlog', () => {
     expect(rowToItem(row('Mail an X', 'Aufgabe'), MON, now).list).toBe('plan');
     expect(rowToItem(row('Spanisch lernen', 'Idee'), MON, now).list).toBe('someday');

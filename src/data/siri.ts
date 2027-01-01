@@ -40,10 +40,34 @@ export function rowToItem(row: SiriRow, today: ISODate, nowStamp: string): Item 
     // Uhrzeit nicht erkannt: als Aufgabe einplanen, Originaltext in den Notizen
     return newItem({ title, list: 'plan', source: 'siri', notes: `Per Siri als Termin: „${row.when_text}“ (Uhrzeit nicht erkannt)` }, nowStamp);
   }
-  if (kind.startsWith('irgend') || kind.startsWith('idee')) {
+  if (kind.startsWith('irgend') || kind.startsWith('idee') || kind.startsWith('backlog')) {
     return newItem({ title, list: 'someday', source: 'siri' }, nowStamp);
   }
-  return newItem({ title, priority, list: 'plan', source: 'siri' }, nowStamp);
+  return fromSentence(title, today, nowStamp, priority);
+}
+
+/**
+ * Ein einziger gesprochener Satz (einfacher Kurzbefehl mit nur einer Frage):
+ * „Friseur Mittwoch 15 Uhr“ → Termin, „… bis Freitag“ → Deadline,
+ * „Idee …“ / „Backlog …“ → Backlog, „Wichtig …“ → Priorität hoch, sonst Aufgabe.
+ */
+export function fromSentence(sentence: string, today: ISODate, nowStamp: string, priority?: Priority): Item {
+  let text = sentence.trim().replace(/[.!]+$/, '');
+  const backlog = /^(idee|backlog|irgendwann)\b[:,]?\s*/i;
+  if (backlog.test(text)) {
+    return newItem({ title: text.replace(backlog, '') || text, list: 'someday', source: 'siri' }, nowStamp);
+  }
+  const important = /\b(wichtig|dringend)\b[:,]?\s*/i;
+  if (important.test(text)) {
+    priority = 'must';
+    text = text.replace(important, '').trim();
+  }
+  const p = parseQuick(text, today);
+  const title = p.title.charAt(0).toUpperCase() + p.title.slice(1);
+  if (p.isAppointment && p.date && p.time) {
+    return newItem({ title, kind: 'appointment', date: p.date, time: p.time, durationMin: 60, source: 'siri', suggestCalendar: true }, nowStamp);
+  }
+  return newItem({ title, priority, list: 'plan', source: 'siri', day: p.date, deadline: p.deadline }, nowStamp);
 }
 
 export async function fetchSiriEntries(c: CloudSettings, today: ISODate, nowStamp: string) {
