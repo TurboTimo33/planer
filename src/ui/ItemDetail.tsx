@@ -6,7 +6,7 @@ import { effectivePriority, PRIO_LABEL } from '../core/priority';
 import { currentTopic, recurrenceLabel } from '../core/recurrence';
 import type { Block, Item, Priority } from '../core/types';
 import { useStore } from '../state/store';
-import { AREA_LABEL, BLOCK_LABEL, Chips, exportIcs, Icons, kindLabel, safeName, Screen, whenLabel } from './common';
+import { AREA_LABEL, BLOCK_LABEL, Chips, DeleteButton, exportIcs, Icons, kindLabel, safeName, Screen, whenLabel } from './common';
 import { useNav } from './nav';
 import { CalendarHint, PostponeQuestion } from './FocusPanel';
 
@@ -251,9 +251,14 @@ export function ItemDetail({ id, onClose }: { id: string; onClose: () => void })
               In den Backlog
             </button>
           )}
-          <button className="btn block delete" onClick={() => { save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.'); onClose(); }}>
-            {Icons.trash} {item.kind === 'appointment' ? 'Termin löschen' : item.kind === 'routine' ? 'Routine löschen' : 'Aufgabe löschen'}
-          </button>
+          <DeleteButton
+            block
+            label={item.kind === 'appointment' ? 'Termin löschen' : item.kind === 'routine' ? 'Routine löschen' : 'Aufgabe löschen'}
+            onConfirm={() => {
+              save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.');
+              onClose();
+            }}
+          />
         </div>
       ) : (
         <button className="btn block" onClick={() => save(`Wieder geöffnet: ${item.title}`, { status: 'open', doneAt: undefined }, 'Wieder offen.')}>

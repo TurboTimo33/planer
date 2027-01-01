@@ -112,6 +112,9 @@ a { color: var(--calm); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
 .btn.delete { color: var(--note); }
+.confirm-delete { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.confirm-delete.block { background: var(--note-soft); border-radius: 14px; padding: 8px 10px; }
+.confirm-q { font-size: 15px; margin-right: auto; }
 .btn.delete svg { width: 18px; height: 18px; }
 .btn.small { min-height: 38px; font-size: 14px; padding: 0 12px; border-radius: 10px; }
 .btn.block { width: 100%; }

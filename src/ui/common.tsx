@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { fmtDuration, fmtRelative, toISODate } from '../core/dates';
 import { isDuty } from '../core/ops';
 import { effectivePriority, PRIO_LABEL } from '../core/priority';
@@ -29,6 +29,38 @@ export const Icons = {
     </>,
   ),
 };
+
+/**
+ * Löschen mit kurzer Bestätigung: erster Tipp fragt „Wirklich löschen?“, erst der zweite löscht.
+ * Nach ein paar Sekunden ohne Antwort klappt die Frage von selbst wieder zu.
+ */
+export function DeleteButton({ label = 'Löschen', onConfirm, small, block, className = '' }: { label?: string; onConfirm: () => void; small?: boolean; block?: boolean; className?: string }) {
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!asking) return;
+    const t = window.setTimeout(() => setAsking(false), 6000);
+    return () => window.clearTimeout(t);
+  }, [asking]);
+  const size = small ? ' small' : '';
+  if (!asking) {
+    return (
+      <button type="button" className={`btn delete${size}${block ? ' block' : ''} ${className}`} onClick={() => setAsking(true)}>
+        {Icons.trash} {label}
+      </button>
+    );
+  }
+  return (
+    <div className={`confirm-delete${block ? ' block' : ''}`} role="group" aria-label="Löschen bestätigen">
+      <span className="confirm-q">Wirklich löschen?</span>
+      <button type="button" className={`btn delete${size}`} onClick={onConfirm}>
+        Ja, löschen
+      </button>
+      <button type="button" className={`btn${size}`} onClick={() => setAsking(false)}>
+        Abbrechen
+      </button>
+    </div>
+  );
+}
 
 export function Sheet({ onClose, children, tall }: { onClose: () => void; children: ReactNode; tall?: boolean }) {
   useEffect(() => {

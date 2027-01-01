@@ -4,7 +4,7 @@ import { laterDate, somedayResurface } from '../core/goals';
 import { newItem } from '../core/ops';
 import type { Item } from '../core/types';
 import { useStore } from '../state/store';
-import { Chips, Screen, Sheet } from './common';
+import { Chips, DeleteButton, Screen, Sheet } from './common';
 import { useNav } from './nav';
 
 /** Backlog: Vorhaben, Ideen, Bücher, langfristige Themen ohne Datum. Intern: list = 'someday'. */
@@ -111,9 +111,7 @@ export function BacklogCheckList({ items, handled, onHandled }: { items: Item[];
                     {mo} Mon.
                   </button>
                 ))}
-                <button className="btn small ghost" onClick={() => put(i, { status: 'deleted' }, `Gelöscht: ${i.title}`, 'Gelöscht.')}>
-                  Löschen
-                </button>
+                <DeleteButton small onConfirm={() => put(i, { status: 'deleted' }, `Gelöscht: ${i.title}`, 'Gelöscht.')} />
               </div>
             )}
           </div>

@@ -8,7 +8,7 @@ import { appointmentIcs } from '../core/ics';
 import { effectivePriority } from '../core/priority';
 import type { Item } from '../core/types';
 import { useStore } from '../state/store';
-import { exportIcs, safeName } from './common';
+import { DeleteButton, exportIcs, safeName } from './common';
 import { sortByTime, TaskRow } from './PlanView';
 
 /** Fokus-Bereich: alle heutigen Aufgaben mit Priorität „hoch“. */
@@ -138,9 +138,7 @@ export function PostponeQuestion({ item }: { item: Item }) {
           <button className="btn small" onClick={() => save(`In den Backlog: ${item.title}`, { list: 'someday', postponeCount: 0, day: undefined, plannedDate: undefined, lastViewedAt: stampNow() }, 'In den Backlog verschoben.')}>
             In den Backlog
           </button>
-          <button className="btn small" onClick={() => save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.')}>
-            Löschen
-          </button>
+          <DeleteButton small onConfirm={() => save(`Gelöscht: ${item.title}`, { status: 'deleted' }, 'Gelöscht.')} />
         </div>
       )}
       {mode === 'step' && (

@@ -6,7 +6,7 @@ import { newItem, uid } from '../core/ops';
 import { routineFitWarnings } from '../core/planner';
 import type { Area, Block, Goal, Item, Kind, Priority, Recurrence } from '../core/types';
 import { useStore } from '../state/store';
-import { AREA_LABEL, Chips, exportIcs, Icons, safeName, Sheet } from './common';
+import { AREA_LABEL, Chips, DeleteButton, exportIcs, Icons, safeName, Sheet } from './common';
 import type { CaptureDraft } from './nav';
 
 type Rhythm = 'once' | 'daily' | 'interval' | 'weekdays';
@@ -421,9 +421,9 @@ export function CaptureForm({ draft, onClose }: { draft: CaptureDraft; onClose: 
       <div style={{ flex: 1 }} />
       <div className="sheet-footer">
         {existing && existing.status === 'open' && (
-          <button className="btn small delete" style={{ marginBottom: 10 }} onClick={remove}>
-            {Icons.trash} Eintrag löschen
-          </button>
+          <div style={{ marginBottom: 10 }}>
+            <DeleteButton small label="Eintrag löschen" onConfirm={remove} />
+          </div>
         )}
         <div className="row2">
           <button className="btn" onClick={onClose}>
