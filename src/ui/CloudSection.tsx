@@ -45,12 +45,35 @@ export function CloudSection() {
     authToken(cloud.secret).then(setSiriKey);
   }, [cloud?.secret]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Kopieren: erst der klassische Weg (klappt fast überall sofort beim Tippen), dann die neue
+  // Zwischenablage-Schnittstelle, und wenn beides blockiert ist, ein Textfeld zum selbst Kopieren.
+  const [manual, setManual] = useState<{ what: string; text: string } | null>(null);
   const copy = (text: string, what: string) => {
+    if (legacyCopy(text)) {
+      setManual(null);
+      showToast(`${what} kopiert.`);
+      return;
+    }
+    if (!navigator.clipboard?.writeText) return setManual({ what, text });
     navigator.clipboard
       .writeText(text)
-      .then(() => showToast(`${what} kopiert.`))
-      .catch(() => window.prompt(`${what} kopieren:`, text));
+      .then(() => {
+        setManual(null);
+        showToast(`${what} kopiert.`);
+      })
+      .catch(() => setManual({ what, text }));
   };
+  const manualBox = manual && (
+    <div className="panel stack">
+      <div>
+        Automatisches Kopieren ist in diesem Browser blockiert. Tippe ins Feld, markiere alles (<strong>Strg+A</strong> bzw. lange drücken → „Alles auswählen“) und kopiere es (<strong>Strg+C</strong>).
+      </div>
+      <textarea className="code" readOnly value={manual.text} rows={6} onFocus={(e) => e.currentTarget.select()} style={{ width: '100%', resize: 'vertical' }} />
+      <button className="btn small" onClick={() => setManual(null)} style={{ justifySelf: 'start' }}>
+        Schließen
+      </button>
+    </div>
+  );
 
   const hasLocalData = data.items.length + data.goals.length + data.completions.length > 0;
   const fail = (e: unknown) => setStatus(`Das hat nicht geklappt: ${(e as Error).message}`);
@@ -278,6 +301,7 @@ export function CloudSection() {
               </button>
             </div>
           </div>
+          {manualBox}
           {status && <div className="banner calm">{status}</div>}
           <button className="link-btn" onClick={disconnect} style={{ justifySelf: 'start' }}>
             Online-Sicherung auf diesem Gerät ausschalten
@@ -310,6 +334,7 @@ export function CloudSection() {
                 SQL kopieren
               </button>
               <p className="hint">In Supabase links „SQL Editor“ → einfügen → „Run“. Erwartet: „Success. No rows returned“.</p>
+              {manualBox}
             </div>
             <div className="field">
               <label htmlFor="c-url">2 · Project URL</label>
@@ -353,4 +378,27 @@ export function CloudSection() {
       </div>
     </div>
   );
+}
+
+/** Kopieren über ein unsichtbares Textfeld. Funktioniert auch dort, wo die Zwischenablage-Schnittstelle blockiert ist. */
+function legacyCopy(text: string): boolean {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '0';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  }
+  ta.remove();
+  return ok;
 }
