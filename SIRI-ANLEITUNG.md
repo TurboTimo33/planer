@@ -17,19 +17,17 @@ Dauer: etwa 20 Minuten, einmalig. Voraussetzung: Der Planer ist online und auf d
    - Plan: **Free**
 4. **„Create new project“**. Warte etwa 1 Minute, bis das Projekt bereit ist.
 
-## 2. Den Online-Speicher einrichten (3 Min)
+## 2. Online-Sicherung und Siri in der App verbinden (2 Min)
 
-1. Öffne den Planer → Menü → **Einstellungen und Backup** → ganz unten **Siri-Anbindung** → **Einrichten**.
-2. **1 · Geheimer Schlüssel:** auf **„Erzeugen“** tippen.
-3. **2 · SQL kopieren:** tippen.
-4. In Supabase links auf **„SQL Editor“** gehen, dann **„New query“**, mit Strg+V einfügen und **„Run“** klicken.
-   Ergebnis: „Success. No rows returned“. Das ist richtig so.
-5. In Supabase auf **Project Settings** (Zahnrad) → **API Keys** bzw. **Data API** gehen und diese zwei Werte kopieren:
-   - **Project URL** (sieht aus wie `https://abcdefgh.supabase.co`) → im Planer bei **3 · Project URL** einfügen
-   - **anon public** key (beginnt mit `eyJ…`) oder **publishable** key (beginnt mit `sb_publishable_…`) → im Planer bei **4** einfügen
-6. Im Planer auf **„Testen“** tippen. Erwartet: *„Funktioniert! Die Aufgabe „Test vom Planer“ ist jetzt eingeplant.“* (Die Testaufgabe kannst du danach einfach löschen.)
+Im Planer: Menü → **Einstellungen und Backup** → **Online-Sicherung und Siri** → **Neu einrichten**. Die App führt dich durch drei Schritte:
 
-> Am einfachsten machst du Schritt 2 direkt **auf dem iPhone im Planer**, weil die Einstellungen pro Gerät gespeichert werden. Das SQL kannst du dir per AirDrop oder Notiz auf den Laptop schicken. Oder du richtest es am Laptop ein und überträgst es per Backup aufs iPhone (Backup sichern → auf dem iPhone laden).
+1. **SQL kopieren** → in Supabase links **SQL Editor** → einfügen → **Run** (Ergebnis: „Success. No rows returned“).
+2. **Project URL** einfügen (steht ganz oben auf der Supabase-Projektseite).
+3. **API-Schlüssel** einfügen (Supabase → Project Settings → API Keys → „publishable“ bzw. „anon public“).
+
+Dann **Verbinden**. Ab jetzt sichert die App automatisch und verschlüsselt. **Kopiere danach den Sicherungscode** und lege ihn sicher ab (z. B. in der App „Passwörter“).
+
+Auf einem weiteren Gerät (z. B. Laptop): dieselbe Stelle → **Ich habe einen Sicherungscode** → Code einfügen → **Daten wiederherstellen**.
 
 ## 3. Den Kurzbefehl bauen (iPhone, 10 Min)
 
@@ -54,14 +52,14 @@ Füge die Aktionen in dieser Reihenfolge hinzu. Über die Suchleiste unten finde
 
 **Einstellungen für Aktion 8 („Inhalte von URL abrufen“):**
 
-- URL: `https://DEIN-PROJEKT.supabase.co/rest/v1/rpc/siri_add`, also deine Project URL mit `/rest/v1/rpc/siri_add` dahinter
+- URL: deine Project URL (in der App: „URL kopieren“) mit `/rest/v1/rpc/siri_add` dahinter, also `https://DEIN-PROJEKT.supabase.co/rest/v1/rpc/siri_add`
 - Auf **„Mehr anzeigen“** tippen
 - Methode: **POST**
 - Header hinzufügen:
-  - `apikey` → dein anon- bzw. publishable-Schlüssel
+  - `apikey` → dein API-Schlüssel (in der App: Einstellungen → „API-Schlüssel kopieren“)
   - `Content-Type` → `application/json`
 - Hauptteil der Anfrage: **JSON**, fünf Felder (alle Typ *Text*):
-  - `secret` → dein geheimer Schlüssel aus dem Planer (Einstellungen → Siri → „Schlüssel kopieren“)
+  - `secret` → dein **Siri-Schlüssel** (in der App: Einstellungen → „Siri-Schlüssel kopieren“)
   - `title` → Variable **Name**
   - `kind` → Variable **Art**
   - `when_text` → Variable **Wann**
@@ -82,8 +80,8 @@ Fertig. Optional: In den Kurzbefehl-Einstellungen (ⓘ) **„Auf Sperrbildschirm
 | Problem | Lösung |
 |---|---|
 | Siri sagt „Es ist ein Fehler aufgetreten“ | URL prüfen (endet auf `/rest/v1/rpc/siri_add`?), Header `apikey` korrekt? |
-| Fehlermeldung `unauthorized` | Der `secret` im Kurzbefehl muss genau dem Schlüssel im Planer entsprechen. Neu kopieren. |
-| Eintrag kommt nicht im Planer an | Planer schließen und neu öffnen (er holt beim Öffnen ab). Einstellungen → Siri → „Testen“. |
+| Fehlermeldung `unauthorized` | Der `secret` im Kurzbefehl muss genau dem Siri-Schlüssel aus dem Planer entsprechen. Neu kopieren. |
+| Eintrag kommt nicht im Planer an | Planer schließen und neu öffnen (er holt beim Öffnen ab). Einstellungen → „Siri testen“. |
 | Termin wird als Aufgabe statt als Termin angelegt | Die Uhrzeit wurde nicht erkannt. Sag sie z. B. als „15 Uhr“ oder „15:30“. Der Originaltext steht in den Notizen. |
 | Supabase meldet „Project paused“ | Das passiert nach etwa einer Woche ohne Nutzung. Im Dashboard „Restore project“ klicken. |
 
@@ -91,4 +89,4 @@ Fertig. Optional: In den Kurzbefehl-Einstellungen (ⓘ) **„Auf Sperrbildschirm
 
 - Die Tabellen sind gesperrt (Row Level Security ohne Freigaben). Lesen, Schreiben und Löschen geht nur über drei Funktionen, die den geheimen Schlüssel prüfen.
 - Online liegt ein Eintrag nur so lange, bis der Planer ihn abholt. Danach wird er gelöscht.
-- Neuer Schlüssel nötig? Im Planer „Erzeugen“ → SQL erneut ausführen → im Kurzbefehl `secret` ersetzen.
+- Die Tabellen sind gesperrt, Zugriff nur über Funktionen, die den Schlüssel prüfen. Die Online-Sicherung ist zusätzlich auf deinem Gerät verschlüsselt, der Siri-Schlüssel kann sie nicht entschlüsseln.

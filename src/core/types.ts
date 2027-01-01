@@ -102,7 +102,8 @@ export interface BlockTimes {
   evening: [string, string];
 }
 
-export interface SiriSettings {
+/** Supabase-Verbindung für Online-Sicherung und Siri. `secret` verlässt nie das Gerät (außer im Sicherungscode). */
+export interface CloudSettings {
   url: string;
   anonKey: string;
   secret: string;
@@ -124,7 +125,7 @@ export interface Settings {
   closedDay?: ISODate;
   closedHistoryId?: string;
   lastBacklogReviewAt?: string;
-  siri?: SiriSettings;
+  cloud?: CloudSettings;
 }
 
 export interface Snapshot {

@@ -4,6 +4,7 @@ import { completeItem, rollover, uid, uncompleteItem } from '../core/ops';
 import { planDays, type PlanResult } from '../core/planner';
 import { DEFAULT_SETTINGS, type AppData, type Completion, type Goal, type HistoryEntry, type ISODate, type Item, type Settings, type Snapshot } from '../core/types';
 import { IndexedDbRepository, type Changes, type Repository } from '../data/repository';
+import { pushBackup } from '../data/cloud';
 import { fetchSiriEntries } from '../data/siri';
 
 export interface Mutation {
@@ -13,6 +14,12 @@ export interface Mutation {
   deleteItems?: string[];
   deleteGoals?: string[];
   deleteCompletions?: string[];
+}
+
+export interface CloudStatus {
+  /** Letzte erfolgreiche Online-Sicherung (lokaler Zeitstempel) */
+  lastOk?: string;
+  error?: string;
 }
 
 export interface Toast {
@@ -40,11 +47,15 @@ interface Store {
   dismissToast: () => void;
   stampNow: () => string;
   refreshSiri: () => Promise<number>;
+  cloudStatus: CloudStatus;
+  /** Sofort online sichern. false, wenn nicht eingerichtet, leer oder fehlgeschlagen. */
+  backupNow: () => Promise<boolean>;
 }
 
 const Ctx = createContext<Store | null>(null);
 
 const MAX_HISTORY = 60;
+const CLOUD_OK_KEY = 'planer.cloudLastOk';
 const EMPTY: AppData = { items: [], goals: [], completions: [], settings: DEFAULT_SETTINGS };
 
 /** Planer-Ergebnis in den Einträgen festhalten (für den Tageswechsel) */
@@ -212,8 +223,8 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
   );
 
   const refreshSiri = useCallback(async () => {
-    const s = dataRef.current.settings.siri;
-    if (!s?.url || !s.secret) return 0;
+    const s = dataRef.current.settings.cloud;
+    if (!s?.url || !s.anonKey || !s.secret) return 0;
     try {
       const { items, ack } = await fetchSiriEntries(s, toISODate(new Date()), stamp(new Date()));
       if (items.length === 0) return 0;
@@ -310,6 +321,51 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
 
   const plan = useMemo(() => planDays(data, today), [data, today]);
 
+  // ---------- Automatische Online-Sicherung ----------
+  const [cloudStatus, setCloudStatus] = useState<CloudStatus>(() => {
+    try {
+      return { lastOk: localStorage.getItem(CLOUD_OK_KEY) ?? undefined };
+    } catch {
+      return {};
+    }
+  });
+  const backupTimer = useRef<number | undefined>(undefined);
+
+  const backupNow = useCallback(async () => {
+    const d = dataRef.current;
+    const c = d.settings.cloud;
+    if (!c?.url || !c.anonKey || !c.secret) return false;
+    // Schutz: Eine leere App überschreibt nie eine vorhandene Sicherung
+    if (d.items.length === 0 && d.goals.length === 0 && d.completions.length === 0) return false;
+    try {
+      await pushBackup(c, d);
+      const t = stamp(new Date());
+      try {
+        localStorage.setItem(CLOUD_OK_KEY, t);
+      } catch {
+        /* egal */
+      }
+      setCloudStatus({ lastOk: t });
+      return true;
+    } catch (e) {
+      setCloudStatus((s) => ({ ...s, error: navigator.onLine === false ? 'Gerade offline' : (e as Error).message }));
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !data.settings.cloud?.anonKey) return;
+    window.clearTimeout(backupTimer.current);
+    backupTimer.current = window.setTimeout(backupNow, 4000);
+    return () => window.clearTimeout(backupTimer.current);
+  }, [data, ready, backupNow]);
+
+  useEffect(() => {
+    const onOnline = () => backupNow();
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [backupNow]);
+
   const replaceAll = useCallback<Store['replaceAll']>(
     async (next) => {
       await repo.replaceAll({ ...next, history: [] });
@@ -340,6 +396,8 @@ export function StoreProvider({ children, repo: repoProp }: { children: ReactNod
     dismissToast,
     stampNow,
     refreshSiri,
+    cloudStatus,
+    backupNow,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -42,13 +42,13 @@ function blockOfTask(i: Item, s: Settings): Block | 'lunch' {
 
 /** Plan: heute oben (chronologisch), darunter eingeklappt die nächsten 7 Tage. Startansicht der App. */
 export function PlanContent() {
-  const { plan, today, data, undo, updateSettings } = useStore();
+  const { plan, today, data, undo, updateSettings, cloudStatus } = useStore();
   const nav = useNav();
   const s = data.settings;
   const todayPlan = plan.days[0];
   const rollover = s.lastRollover;
   const showRollover = rollover && rollover.date === today && !rollover.dismissed;
-  const showBackup = backupSuggested(s.lastBackupAt, today, data.items);
+  const showBackup = backupSuggested(s.lastBackupAt, today, data.items, s.cloud?.anonKey ? cloudStatus.lastOk : undefined);
   const allDone = todayPlan.tasks.length === 0 && todayPlan.doneTasks.length > 0;
 
   return (

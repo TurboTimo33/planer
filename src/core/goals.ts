@@ -116,8 +116,9 @@ export function weeklyReviewSuggested(last: string | undefined, today: ISODate, 
 }
 
 /** Backup-Erinnerung: alle 7 Tage, frühestens eine Woche nach dem ersten Eintrag */
-export function backupSuggested(lastBackupAt: string | undefined, today: ISODate, items: Item[]): boolean {
+export function backupSuggested(lastBackupAt: string | undefined, today: ISODate, items: Item[], lastCloudAt?: string): boolean {
   if (items.length === 0) return false;
+  if (lastCloudAt && diffDays(dateOfISO(lastCloudAt), today) < 7) return false;
   const since = lastBackupAt ?? items.reduce((min, i) => (i.createdAt < min ? i.createdAt : min), items[0].createdAt);
   return diffDays(dateOfISO(since), today) >= 7;
 }

@@ -10,10 +10,10 @@ import { useNav, type View } from './nav';
 import { TaskRow } from './PlanView';
 
 export function Menu({ onClose }: { onClose: () => void }) {
-  const { data, today } = useStore();
+  const { data, today, cloudStatus } = useStore();
   const nav = useNav();
   const review = weeklyReviewSuggested(data.settings.lastWeeklyReviewAt, today, isoWeekday(today), firstItemDate(data.items));
-  const backup = backupSuggested(data.settings.lastBackupAt, today, data.items);
+  const backup = backupSuggested(data.settings.lastBackupAt, today, data.items, data.settings.cloud?.anonKey ? cloudStatus.lastOk : undefined);
   const go = (v: View) => {
     onClose();
     nav.go(v);

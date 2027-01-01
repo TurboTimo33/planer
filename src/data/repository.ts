@@ -35,6 +35,11 @@ export class IndexedDbRepository implements Repository {
       upgrade(db) {
         for (const s of STORES) if (!db.objectStoreNames.contains(s)) db.createObjectStore(s, { keyPath: s === 'meta' ? 'key' : 'id' });
       },
+      // Braucht ein anderes Fenster die Datenbank (z. B. App-Update), gibt dieses sie frei und lädt neu.
+      blocking: () => {
+        this.dbp.then((db) => db.close());
+        setTimeout(() => location.reload(), 300);
+      },
     });
     // Browser bitten, die Daten nicht bei Speicherknappheit zu löschen
     navigator.storage?.persist?.().catch(() => undefined);

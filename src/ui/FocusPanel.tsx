@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isoWeekday } from '../core/dates';
+import { dateOfISO, diffDays, isoWeekday } from '../core/dates';
 import { backlogCheckDue, firstItemDate, weeklyReviewSuggested } from '../core/goals';
 import { BacklogCheckSheet } from './Backlog';
 import { useNav } from './nav';
@@ -41,13 +41,15 @@ export function FocusPanel() {
 
 /** Dashboard unter dem Fokus: Tag abschließen, Backlog-Check, Wochenreview */
 export function DashboardActions() {
-  const { data, today, undo } = useStore();
+  const { data, today, undo, cloudStatus } = useStore();
   const nav = useNav();
   const [backlogOpen, setBacklogOpen] = useState(false);
   const s = data.settings;
   const closed = s.closedDay === today;
   const backlogDue = backlogCheckDue(data.items, s.lastBacklogReviewAt ?? s.lastSomedayReviewAt, today);
   const backlogCount = data.items.filter((i) => i.list === 'someday' && i.status === 'open').length;
+  const cloudOn = !!s.cloud?.anonKey;
+  const cloudDays = cloudStatus.lastOk ? diffDays(dateOfISO(cloudStatus.lastOk), today) : Infinity;
   const review = weeklyReviewSuggested(s.lastWeeklyReviewAt, today, isoWeekday(today), firstItemDate(data.items));
   return (
     <div className="stack">
@@ -74,6 +76,11 @@ export function DashboardActions() {
             Ansehen
           </button>
         </div>
+      )}
+      {cloudOn && cloudDays >= 2 && data.items.length > 0 && (
+        <button className="panel" style={{ textAlign: 'left', cursor: 'pointer' }} onClick={() => nav.go('settings')}>
+          {cloudDays === Infinity ? 'Online-Sicherung noch nicht gelaufen.' : `Online-Sicherung zuletzt vor ${cloudDays} Tagen.`} Antippen zum Prüfen.
+        </button>
       )}
       {review && (
         <button className="btn ghost block" onClick={() => nav.go('review')}>

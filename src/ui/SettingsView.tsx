@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import { dateOfISO, diffDays, fmtShort } from '../core/dates';
-import type { BlockTimes, SiriSettings } from '../core/types';
+import type { BlockTimes } from '../core/types';
 import { parseBackup, saveFile, toBackupJson } from '../data/backup';
-import { generateSecret, sendSiriTest, setupSql } from '../data/siri';
 import { useStore } from '../state/store';
+import { CloudSection } from './CloudSection';
 import { Chips, Screen } from './common';
 import { useNav } from './nav';
 
@@ -131,7 +131,7 @@ export function SettingsView() {
         )}
       </div>
 
-      <SiriSection />
+      <CloudSection />
 
       <div className="section">
         <div className="section-title">Über</div>
@@ -140,95 +140,5 @@ export function SettingsView() {
         </p>
       </div>
     </Screen>
-  );
-}
-
-function SiriSection() {
-  const { data, updateSettings, refreshSiri, showToast } = useStore();
-  const current = data.settings.siri;
-  const [url, setUrl] = useState(current?.url ?? '');
-  const [key, setKey] = useState(current?.anonKey ?? '');
-  const [secret, setSecret] = useState(current?.secret ?? '');
-  const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState('');
-
-  const save = async () => {
-    const siri: SiriSettings = { url: url.trim(), anonKey: key.trim(), secret: secret.trim() };
-    await updateSettings({ siri });
-    showToast('Siri-Anbindung gespeichert.');
-  };
-  const test = async () => {
-    setStatus('Teste …');
-    try {
-      const siri: SiriSettings = { url: url.trim(), anonKey: key.trim(), secret: secret.trim() };
-      await updateSettings({ siri });
-      await sendSiriTest(siri);
-      const n = await refreshSiri();
-      setStatus(n > 0 ? 'Funktioniert! Die Aufgabe „Test vom Planer“ ist jetzt eingeplant.' : 'Gesendet, aber nichts abgeholt. Stimmt der Schlüssel?');
-    } catch (e) {
-      setStatus(`Fehler: ${(e as Error).message.slice(0, 200)}`);
-    }
-  };
-  const copy = async (text: string, what: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(`${what} kopiert.`);
-    } catch {
-      window.prompt(`${what} kopieren:`, text);
-    }
-  };
-
-  return (
-    <div className="section">
-      <div className="section-title">Siri-Anbindung (optional)</div>
-      <p className="subtle" style={{ marginTop: 0 }}>
-        Damit „Hey Siri, neuer Eintrag“ funktioniert, braucht es einen kleinen kostenlosen Online-Speicher (Supabase). Die Schritt-für-Schritt-Anleitung steht in der Datei SIRI-ANLEITUNG.md.
-        {current?.url ? ' Status: eingerichtet.' : ''}
-      </p>
-      <button className="link-btn" onClick={() => setOpen((o) => !o)}>
-        {open ? 'Ausblenden' : current?.url ? 'Einrichtung ansehen' : 'Einrichten'}
-      </button>
-      {open && (
-        <div className="stack" style={{ marginTop: 8 }}>
-          <div className="field">
-            <span className="label">1 · Geheimer Schlüssel</span>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input className="input" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder="wird erzeugt" />
-              <button className="btn small" onClick={() => setSecret(generateSecret())}>
-                Erzeugen
-              </button>
-            </div>
-            {secret && (
-              <button className="btn small" onClick={() => copy(secret, 'Schlüssel')}>
-                Schlüssel kopieren (für den Kurzbefehl)
-              </button>
-            )}
-          </div>
-          <div className="field">
-            <span className="label">2 · SQL für Supabase kopieren und dort im SQL Editor ausführen</span>
-            <button className="btn small" disabled={!secret} onClick={() => copy(setupSql(secret), 'SQL')}>
-              SQL kopieren
-            </button>
-          </div>
-          <div className="field">
-            <label htmlFor="siri-url">3 · Project URL (Supabase → Project Settings → API)</label>
-            <input id="siri-url" className="input" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://xxxx.supabase.co" />
-          </div>
-          <div className="field">
-            <label htmlFor="siri-key">4 · anon public key</label>
-            <input id="siri-key" className="input" value={key} onChange={(e) => setKey(e.target.value)} placeholder="eyJ…" />
-          </div>
-          <div className="row2">
-            <button className="btn" onClick={save} disabled={!url || !key || !secret}>
-              Speichern
-            </button>
-            <button className="btn primary" onClick={test} disabled={!url || !key || !secret}>
-              Testen
-            </button>
-          </div>
-          {status && <div className="banner calm">{status}</div>}
-        </div>
-      )}
-    </div>
   );
 }
