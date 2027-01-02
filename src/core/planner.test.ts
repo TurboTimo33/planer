@@ -395,3 +395,21 @@ describe('Tag abschließen', () => {
     expect(next.data.items.find((i) => i.id === a.id)!.postponeCount).toBe(1);
   });
 });
+
+describe('Abgehaktes bleibt an seinem Tag stehen', () => {
+  it('eine Aufgabe von übermorgen, heute erledigt, steht durchgestrichen bei übermorgen (egal welche Priorität)', () => {
+    const a = task('Heute A');
+    const spaeter = { ...task('Später', { priority: 'could' }), plannedDate: addDays(MON, 2) };
+    const r = completeItem(spaeter, at(MON, '10:00:00'));
+    const p = planDays(data([a, r.item], [r.completion]), MON);
+    expect(p.days[0].doneTasks.map((i) => i.title)).toEqual([]);
+    expect(p.days[2].doneTasks.map((i) => i.title)).toEqual(['Später']);
+  });
+
+  it('eine heutige Aufgabe mit mittlerer Priorität bleibt heute durchgestrichen stehen', () => {
+    const t = { ...task('Mittel', { priority: 'should' }), plannedDate: MON };
+    const r = completeItem(t, at(MON, '10:00:00'));
+    const p = planDays(data([r.item], [r.completion]), MON);
+    expect(p.days[0].doneTasks.map((i) => i.title)).toEqual(['Mittel']);
+  });
+});

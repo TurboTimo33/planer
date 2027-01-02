@@ -90,7 +90,7 @@ export function PlanContent() {
         {s.closedDay === today ? (
           <div className="banner calm">Tag abgeschlossen. Offenes ist auf die nächsten Tage verteilt.</div>
         ) : (
-          allDone && <div className="banner calm">Für heute bist du fertig. Alles Weitere ist eingeplant.</div>
+          allDone && <div className="banner calm">Alle Aufgaben für heute sind erledigt. Alles Weitere ist eingeplant. Beenden kannst du den Tag mit „Tag abschließen“.</div>
         )}
         <DayList day={todayPlan} isToday />
         {data.items.length === 0 && (

@@ -176,14 +176,16 @@ export function planDays(input: PlanInput, today: ISODate, horizon = DEFAULT_HOR
     };
 
     let tc = 0;
-    if (date === today) {
-      for (const c of completionsToday) {
-        if (c.kind !== 'task') continue;
-        const item = byId.get(c.itemId) ?? ({ id: c.itemId, title: c.title, durationMin: c.durationMin } as Item);
-        used += duration(item);
-        tc++;
-        day.doneTasks.push(item);
-      }
+    // Heute Abgehaktes bleibt durchgestrichen an seinem Tag stehen: Wer eine Aufgabe von
+    // Donnerstag schon heute erledigt, sieht sie weiter bei Donnerstag (und sie belegt dort Platz).
+    for (const c of completionsToday) {
+      if (c.kind !== 'task') continue;
+      const item = byId.get(c.itemId) ?? ({ id: c.itemId, title: c.title, durationMin: c.durationMin } as Item);
+      const shownOn = item.plannedDate && item.plannedDate > today && item.plannedDate <= last ? item.plannedDate : today;
+      if (shownOn !== date) continue;
+      used += duration(item);
+      tc++;
+      day.doneTasks.push(item);
     }
 
     days.push(day);
