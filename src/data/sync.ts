@@ -27,6 +27,7 @@ export const SHARED_SETTINGS = [
   'lastBacklogReviewAt',
   'lastSomedayReviewAt',
   'closedDay',
+  'thoughts',
 ] as const;
 
 type SharedKey = (typeof SHARED_SETTINGS)[number];

@@ -82,6 +82,9 @@ a { color: var(--calm); }
   .plan-col { order: 1; }
 }
 .side-col { display: grid; gap: 12px; align-content: start; }
+.thought-card { border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; }
+.thought-label { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin-bottom: 4px; }
+.thought-text { margin: 0; font-size: 16px; line-height: 1.45; }
 .now-card { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px 18px; }
 .now-card .panel { background: var(--bg); }
 .now-label { font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); margin-bottom: 8px; }

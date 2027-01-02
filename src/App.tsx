@@ -8,7 +8,7 @@ import { Menu, OpenView, SearchView } from './ui/Lists';
 import { NavCtx, type CaptureDraft, type Nav, type View } from './ui/nav';
 import { fmtLong } from './core/dates';
 import { Icons } from './ui/common';
-import { DashboardActions, FocusPanel } from './ui/FocusPanel';
+import { DashboardActions, FocusPanel, ThoughtOfDay } from './ui/FocusPanel';
 import { BacklogView } from './ui/Backlog';
 import { PlanContent } from './ui/PlanView';
 import { CloseDayView, WeeklyReview } from './ui/Rituals';
@@ -60,6 +60,7 @@ export function App() {
         </div>
         <div className="home-grid">
           <aside className="side-col">
+            <ThoughtOfDay />
             <section className="now-card" aria-label="Fokus">
               <FocusPanel />
             </section>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { dateOfISO, diffDays, isoWeekday } from '../core/dates';
 import { backlogCheckDue, firstItemDate, weeklyReviewSuggested } from '../core/goals';
 import { BacklogCheckSheet } from './Backlog';
+import { thoughtOfDay } from '../core/template';
 import { useNav } from './nav';
 import { addDays, fmtRelative } from '../core/dates';
 import { appointmentIcs } from '../core/ics';
@@ -36,6 +37,19 @@ export function FocusPanel() {
         </p>
       )}
     </>
+  );
+}
+
+/** Gedanke des Tages: ein Leitsatz, jeden Tag ein anderer, ohne Kästchen */
+export function ThoughtOfDay() {
+  const { data, today } = useStore();
+  const thought = thoughtOfDay(data.settings.thoughts, today);
+  if (!thought) return null;
+  return (
+    <section className="thought-card" aria-label="Gedanke des Tages">
+      <div className="thought-label">Gedanke des Tages</div>
+      <p className="thought-text">{thought}</p>
+    </section>
   );
 }
 

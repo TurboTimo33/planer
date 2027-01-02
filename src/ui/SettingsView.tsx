@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
+import { Sheet } from './common';
 import { dateOfISO, diffDays, fmtShort } from '../core/dates';
 import type { BlockTimes } from '../core/types';
 import { parseBackup, saveFile, toBackupJson } from '../data/backup';
+import { applyTemplate, parseTemplate, type TemplateResult } from '../core/template';
 import { useStore } from '../state/store';
 import { CloudSection } from './CloudSection';
 import { Chips, Screen } from './common';
@@ -21,6 +23,18 @@ export function SettingsView() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importErr, setImportErr] = useState('');
   const [showHistory, setShowHistory] = useState(false);
+  const tplRef = useRef<HTMLInputElement>(null);
+  const [tpl, setTpl] = useState<TemplateResult | null>(null);
+  const [tplErr, setTplErr] = useState('');
+  const loadTemplate = async (file: File) => {
+    setTplErr('');
+    try {
+      setTpl(applyTemplate(data, parseTemplate(await file.text()), stampNow()));
+    } catch (e) {
+      setTplErr((e as Error).message || 'Datei konnte nicht gelesen werden.');
+    }
+    if (tplRef.current) tplRef.current.value = '';
+  };
 
   const hours = (min: number) => String(Math.round((min / 60) * 10) / 10).replace('.', ',');
   const setHours = (key: 'budgetWeekday' | 'budgetWeekend', v: string) => {
@@ -90,6 +104,19 @@ export function SettingsView() {
         </div>
       </div>
 
+      <ThoughtsSection />
+
+      <div className="section">
+        <div className="section-title">Vorlage hinzufügen</div>
+        <p className="subtle" style={{ marginTop: 0 }}>Routinen, Aufgaben und Ziele aus einer Vorlage-Datei ergänzen. Es wird nichts gelöscht oder überschrieben, Vorhandenes mit gleichem Namen wird nur angepasst.</p>
+        <button className="btn block" onClick={() => tplRef.current?.click()}>
+          Vorlage laden …
+        </button>
+        <input ref={tplRef} type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={(e) => e.target.files?.[0] && loadTemplate(e.target.files[0])} />
+        {tplErr && <div className="banner">{tplErr}</div>}
+      </div>
+      {tpl && <TemplatePreview result={tpl} onClose={() => setTpl(null)} />}
+
       <div className="section">
         <div className="section-title">Backup</div>
         <p className="subtle" style={{ marginTop: 0 }}>
@@ -140,5 +167,89 @@ export function SettingsView() {
         </p>
       </div>
     </Screen>
+  );
+}
+
+/** Vorschau: was aus der Vorlage übernommen wird */
+function TemplatePreview({ result, onClose }: { result: TemplateResult; onClose: () => void }) {
+  const { commit, updateSettings } = useStore();
+  const routines = [...result.newItems, ...result.updatedItems].filter((i) => i.kind === 'routine');
+  const tasks = result.newItems.filter((i) => i.kind === 'task' && i.list === 'plan');
+  const backlog = result.newItems.filter((i) => i.list === 'someday');
+  const apply = async () => {
+    await commit(
+      'Vorlage hinzugefügt',
+      { items: [...result.newItems, ...result.updatedItems], goals: result.newGoals },
+      { toast: 'Vorlage übernommen.' },
+    );
+    if (result.settings) await updateSettings(result.settings);
+    onClose();
+  };
+  return (
+    <Sheet onClose={onClose}>
+      <h2 style={{ margin: '0 0 8px', fontSize: 20 }}>Vorlage übernehmen?</h2>
+      <div className="stack" style={{ marginBottom: 14 }}>
+        <div className="panel">
+          <h3>Ziele ({result.newGoals.length} neu)</h3>
+          {result.newGoals.map((g) => <div key={g.id}>{g.title}</div>)}
+        </div>
+        <div className="panel">
+          <h3>Routinen ({routines.length})</h3>
+          {routines.map((r) => (
+            <div key={r.id}>
+              {r.title}
+              {result.updatedItems.includes(r) ? ' (wird angepasst)' : ''}
+            </div>
+          ))}
+        </div>
+        {tasks.length > 0 && (
+          <div className="panel">
+            <h3>Aufgaben ({tasks.length})</h3>
+            {tasks.map((t) => <div key={t.id}>{t.title}</div>)}
+          </div>
+        )}
+        {backlog.length > 0 && (
+          <div className="panel">
+            <h3>Backlog ({backlog.length})</h3>
+            {backlog.map((t) => <div key={t.id}>{t.title}</div>)}
+          </div>
+        )}
+        {result.settings && (
+          <div className="panel">
+            <h3>Einstellungen</h3>
+            {result.settings.budgetWeekday !== undefined && <div>Tagesbudget Mo–Fr: {result.settings.budgetWeekday / 60} h</div>}
+            {result.settings.budgetWeekend !== undefined && <div>Tagesbudget Sa–So: {result.settings.budgetWeekend / 60} h</div>}
+            {result.settings.thoughts && <div>Gedanke des Tages: {result.settings.thoughts.length} Sätze</div>}
+          </div>
+        )}
+      </div>
+      <div className="row2">
+        <button className="btn" onClick={onClose}>
+          Abbrechen
+        </button>
+        <button className="btn primary" onClick={apply}>
+          Übernehmen
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Gedanke des Tages: eigene Leitsätze bearbeiten (eine Zeile pro Satz) */
+function ThoughtsSection() {
+  const { data, updateSettings, showToast } = useStore();
+  const [text, setText] = useState((data.settings.thoughts ?? []).join('\n'));
+  const save = () => {
+    const thoughts = text.split('\n').map((t) => t.trim()).filter(Boolean);
+    if (JSON.stringify(thoughts) === JSON.stringify(data.settings.thoughts ?? [])) return;
+    updateSettings({ thoughts });
+    showToast('Gedanken gespeichert.');
+  };
+  return (
+    <div className="section">
+      <div className="section-title">Gedanke des Tages</div>
+      <p className="subtle" style={{ marginTop: 0 }}>Deine Leitsätze. Jeden Tag steht einer davon auf dem Dashboard, reihum. Eine Zeile pro Satz.</p>
+      <textarea className="textarea" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} style={{ minHeight: 160 }} placeholder="z. B. Sei bei dem, was du gerade tust, ganz da." />
+    </div>
   );
 }

@@ -128,6 +128,8 @@ export interface Settings {
   lastBacklogReviewAt?: string;
   /** Sync: Zeitpunkt der letzten Änderung an gemeinsamen Einstellungen */
   sharedUpdatedAt?: string;
+  /** Gedanke des Tages: eigene Leitsätze, täglich wechselnd auf dem Dashboard */
+  thoughts?: string[];
   /** Sync: endgültig entfernte Einträge (id → Zeitpunkt), damit sie nicht zurückkommen */
   tombstones?: Record<string, string>;
   cloud?: CloudSettings;
@@ -155,8 +157,8 @@ export interface AppData {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  budgetWeekday: 360,
-  budgetWeekend: 180,
+  budgetWeekday: 600,
+  budgetWeekend: 360,
   blocks: {
     morning: ['08:00', '12:00'],
     lunch: ['12:00', '13:00'],

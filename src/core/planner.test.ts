@@ -11,7 +11,7 @@ const MON = '2027-01-04';
 const at = (d: string, t = '09:00:00') => `${d}T${t}`;
 
 function data(items: Item[], completions: AppData['completions'] = []): AppData {
-  return { items, completions, goals: [], settings: { ...DEFAULT_SETTINGS, maxTasks: 3 } };
+  return { items, completions, goals: [], settings: { ...DEFAULT_SETTINGS, maxTasks: 3, budgetWeekday: 360, budgetWeekend: 180 } };
 }
 
 let seq = 0;
@@ -128,17 +128,16 @@ describe('Zeitbudget', () => {
     expect(p.days[0].tasks.map((i) => i.title)).toEqual(['A']);
   });
 
-  it('an vollen Tagen entfallen zuerst Routinen mit niedriger Priorität', () => {
+  it('Routinen werden nie gestrichen, auch wenn der Tag voll ist; Aufgaben weichen aus', () => {
     const appt = newItem({ title: 'Klausur', kind: 'appointment', date: MON, time: '09:00', durationMin: 300 }, at(MON));
     const mk = (title: string, priority: Item['priority']) =>
       newItem({ title, kind: 'routine', recurrence: { type: 'daily' }, durationMin: 45, priority }, at(MON));
-    const must = mk('Beckenübungen', 'must');
-    const should = mk('Laufen', 'should');
-    const could = mk('Lesen', 'could');
-    const p = planDays(data([appt, could, should, must]), MON);
-    const slots = Object.fromEntries(p.days[0].routines.map((s) => [s.item.title, s.dropped]));
-    // 360 - 300 = 60: muss (45) bleibt, sollte (45) passt nicht mehr, kann auch nicht
-    expect(slots).toEqual({ Beckenübungen: false, Laufen: true, Lesen: true });
+    const routines = [mk('Beckenübungen', 'must'), mk('Laufen', 'should'), mk('Lesen', 'could')];
+    const t = task('Aufgabe');
+    const p = planDays(data([appt, ...routines, t]), MON);
+    expect(p.days[0].routines.every((s) => !s.dropped)).toBe(true);
+    expect(p.days[0].routines).toHaveLength(3);
+    expect(p.placement[t.id]).not.toBe(MON);
   });
 
   it('Wochenende hat eigenes Budget', () => {

@@ -115,8 +115,7 @@ function rankReason(item: Item, today: ISODate): string {
  *
  * Regeln (fest und nachvollziehbar):
  * 1. Termine blockieren ihre Zeit inkl. Hin- und Rückweg und werden nie verschoben.
- * 2. Routinen zählen zum Tagesbudget. Ist der Tag zu voll, entfallen zuerst Routinen mit
- *    Priorität „gering“, dann „mittel“; „hoch“ entfällt nie.
+ * 2. Routinen zählen zum Tagesbudget, werden aber nie gestrichen. Für Aufgaben bleibt die restliche Zeit.
  * 3. Von Hand festgelegte Tage werden respektiert (Ausnahme, dürfen den Tag überbuchen).
  * 4. Alle anderen Aufgaben in der Reihenfolge: nahe Deadline → Priorität → Deadline → Alter.
  *    Jede kommt auf den frühesten Tag mit freiem Budget (und unter der Höchstzahl pro Tag).
@@ -158,7 +157,9 @@ export function planDays(input: PlanInput, today: ISODate, horizon = DEFAULT_HOR
     const routines: RoutineSlot[] = [];
     for (const { r, done } of candidates) {
       const dur = duration(r);
-      const keep = done || (r.priority ?? 'should') === 'must' || used + dur <= budget;
+      // Routinen werden nie gestrichen: Das Budget begrenzt nur, wie viele Aufgaben dazukommen.
+      const keep = true;
+      void done;
       if (keep) used += dur;
       routines.push({ item: r, done, dropped: !keep, topic: currentTopic(r) });
     }
@@ -302,7 +303,7 @@ export function routineFitWarnings(items: Item[], settings: Settings, today: ISO
     const budget = dayBudget(d, settings);
     if (sum > budget) {
       out.push(
-        `${fmtRelative(d, today)}: Routinen ${fmtDuration(sum)}, Tagesbudget ${fmtDuration(budget)}. Routinen mit niedriger Priorität entfallen dann zuerst.`,
+        `${fmtRelative(d, today)}: Routinen ${fmtDuration(sum)}, Tagesbudget ${fmtDuration(budget)}. Für Aufgaben bleibt dann keine Zeit. Erhöhe das Tagesbudget in den Einstellungen.`,
       );
     }
   }
